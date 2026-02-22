@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -14,79 +14,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import Link from 'next/link'
 import { DicomViewer } from '@/components/dicom-viewer'
 
-// Mock data - Critical scans first
-const mockScans = [
-  {
-    id: 'SCAN001',
-    patientName: 'John Anderson',
-    patientId: 'P12345',
-    modality: 'CT',
-    aiResult: 'Abnormal',
-    confidence: '92%',
-    priority: 'Critical',
-    status: 'Ready for Review',
-    uploadDate: '2024-01-24',
-    dicomUrl: '#',
-  },
-  {
-    id: 'SCAN002',
-    patientName: 'Sarah Johnson',
-    patientId: 'P12346',
-    modality: 'MRI',
-    aiResult: 'Abnormal',
-    confidence: '87%',
-    priority: 'Critical',
-    status: 'Ready for Review',
-    uploadDate: '2024-01-24',
-    dicomUrl: '#',
-  },
-  {
-    id: 'SCAN003',
-    patientName: 'Michael Chen',
-    patientId: 'P12347',
-    modality: 'X-ray',
-    aiResult: 'Normal',
-    confidence: '95%',
-    priority: 'Normal',
-    status: 'Ready for Review',
-    uploadDate: '2024-01-23',
-    dicomUrl: '#',
-  },
-  {
-    id: 'SCAN004',
-    patientName: 'Emma Davis',
-    patientId: 'P12348',
-    modality: 'CT',
-    aiResult: 'Abnormal',
-    confidence: '78%',
-    priority: 'Normal',
-    status: 'AI Analyzed',
-    uploadDate: '2024-01-23',
-    dicomUrl: '#',
-  },
-  {
-    id: 'SCAN005',
-    patientName: 'Robert Wilson',
-    patientId: 'P12349',
-    modality: 'MRI',
-    aiResult: 'Normal',
-    confidence: '93%',
-    priority: 'Normal',
-    status: 'Ready for Review',
-    uploadDate: '2024-01-22',
-    dicomUrl: '#',
-  },
-]
+interface Scan {
+  id: string
+  patientName: string
+  patientId: string
+  scanType: string
+  bodyPart: string
+  status: string
+  priority: string
+  studyDate: string
+}
 
 export default function WorklistPage() {
   const [searchTerm, setSearchTerm] = useState('')
@@ -94,13 +34,57 @@ export default function WorklistPage() {
   const [filterStatus, setFilterStatus] = useState('all')
   const [selectedScan, setSelectedScan] = useState<any>(null)
   const [isViewerOpen, setIsViewerOpen] = useState(false)
+  const [scans, setScans] = useState<Scan[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    fetchScans()
+    
+    // Auto-refresh when window gains focus
+    const handleFocus = () => {
+      fetchScans()
+    }
+    
+    // Listen for scan upload events from upload page
+    const handleScanUploaded = () => {
+      fetchScans()
+    }
+    
+    window.addEventListener('focus', handleFocus)
+    window.addEventListener('scanUploaded', handleScanUploaded)
+    
+    // Auto-refresh every 30 seconds
+    const interval = setInterval(() => {
+      fetchScans()
+    }, 30000)
+    
+    return () => {
+      window.removeEventListener('focus', handleFocus)
+      window.removeEventListener('scanUploaded', handleScanUploaded)
+      clearInterval(interval)
+    }
+  }, [])
+
+  const fetchScans = async () => {
+    try {
+      const response = await fetch('/api/scans')
+      if (response.ok) {
+        const data = await response.json()
+        setScans(data.scans || [])
+      }
+    } catch (error) {
+      console.error('Error fetching scans:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleViewDicom = (scan: any) => {
     setSelectedScan(scan)
     setIsViewerOpen(true)
   }
 
-  const filteredScans = mockScans.filter(scan => {
+  const filteredScans = scans.filter(scan => {
     const matchesSearch =
       scan.patientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       scan.patientId.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -113,27 +97,28 @@ export default function WorklistPage() {
   })
 
   const getPriorityColor = (priority: string) => {
-    if (priority === 'Critical') return 'bg-destructive text-destructive-foreground'
+    if (priority === 'URGENT') return 'bg-destructive text-destructive-foreground'
     return 'bg-muted text-foreground'
   }
 
-  const getAiResultColor = (result: string) => {
-    if (result === 'Abnormal') return 'bg-warning/10 text-warning border-warning/20'
-    return 'bg-success/10 text-success border-success/20'
-  }
-
   const getStatusColor = (status: string) => {
-    if (status === 'Ready for Review') return 'bg-accent/10 text-accent border-accent/20'
-    if (status === 'AI Analyzed') return 'bg-primary/10 text-primary border-primary/20'
+    if (status === 'REPORTED') return 'bg-accent/10 text-accent border-accent/20'
+    if (status === 'COMPLETED') return 'bg-primary/10 text-primary border-primary/20'
+    if (status === 'PROCESSING') return 'bg-yellow-500/10 text-yellow-700 border-yellow-500/20'
     return 'bg-muted text-muted-foreground'
   }
 
   return (
     <div className="space-y-6 p-4 md:p-6 lg:p-8">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Radiology Worklist</h1>
-        <p className="text-muted-foreground mt-1">Review and manage pending scans</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Radiology Worklist</h1>
+          <p className="text-muted-foreground mt-1">Review and manage pending scans</p>
+        </div>
+        <Button onClick={fetchScans} variant="outline" disabled={loading}>
+          {loading ? 'Refreshing...' : 'Refresh'}
+        </Button>
       </div>
 
       {/* Filters & Search */}
@@ -186,7 +171,7 @@ export default function WorklistPage() {
           </div>
 
           <div className="text-sm text-muted-foreground">
-            Showing {filteredScans.length} of {mockScans.length} scans
+            {loading ? 'Loading...' : `Showing ${filteredScans.length} of ${scans.length} scans`}
           </div>
         </CardContent>
       </Card>
@@ -207,16 +192,21 @@ export default function WorklistPage() {
                 <TableRow className="hover:bg-transparent border-border">
                   <TableHead className="text-foreground">Scan ID</TableHead>
                   <TableHead className="text-foreground">Patient Name</TableHead>
-                  <TableHead className="text-foreground">Modality</TableHead>
-                  <TableHead className="text-foreground">AI Result</TableHead>
+                  <TableHead className="text-foreground">Scan Type</TableHead>
+                  <TableHead className="text-foreground">Body Part</TableHead>
                   <TableHead className="text-foreground">Priority</TableHead>
                   <TableHead className="text-foreground">Status</TableHead>
-                  <TableHead className="text-foreground">View</TableHead>
                   <TableHead className="text-foreground">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredScans.length > 0 ? (
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                      Loading scans...
+                    </TableCell>
+                  </TableRow>
+                ) : filteredScans.length > 0 ? (
                   filteredScans.map(scan => (
                     <TableRow key={scan.id} className="border-border hover:bg-muted/50">
                       <TableCell className="font-medium text-foreground">{scan.id}</TableCell>
@@ -226,18 +216,8 @@ export default function WorklistPage() {
                           <p className="text-xs text-muted-foreground">{scan.patientId}</p>
                         </div>
                       </TableCell>
-                      <TableCell className="text-foreground">{scan.modality}</TableCell>
-                      <TableCell>
-                        <div className="space-y-1">
-                          <Badge
-                            variant="outline"
-                            className={`${getAiResultColor(scan.aiResult)} border`}
-                          >
-                            {scan.aiResult}
-                          </Badge>
-                          <p className="text-xs text-muted-foreground">{scan.confidence}</p>
-                        </div>
-                      </TableCell>
+                      <TableCell className="text-foreground">{scan.scanType}</TableCell>
+                      <TableCell className="text-foreground">{scan.bodyPart}</TableCell>
                       <TableCell>
                         <Badge className={getPriorityColor(scan.priority)}>
                           {scan.priority}
@@ -249,29 +229,18 @@ export default function WorklistPage() {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <Button
-                          size="sm"
-                          variant="default"
-                          className="h-8 gap-1 bg-accent hover:bg-accent/90 text-accent-foreground"
-                          onClick={() => handleViewDicom(scan)}
-                          title="View DICOM in browser"
-                        >
-                          <Eye className="w-4 h-4" />
-                          <span className="hidden sm:inline">View</span>
-                        </Button>
-                      </TableCell>
-                      <TableCell>
                         <div className="flex gap-2">
                           <Button
                             size="sm"
-                            variant="outline"
-                            className="h-8 gap-1 border-border text-foreground hover:bg-muted bg-transparent"
-                            title="Download DICOM file for RadiAnt viewer"
+                            variant="default"
+                            className="h-8 gap-1 bg-accent hover:bg-accent/90 text-accent-foreground"
+                            onClick={() => handleViewDicom(scan)}
+                            title="View DICOM"
                           >
-                            <Download className="w-4 h-4" />
-                            <span className="hidden sm:inline">DICOM</span>
+                            <Eye className="w-4 h-4" />
+                            <span className="hidden sm:inline">View</span>
                           </Button>
-                          <Link href="/dashboard/report">
+                          <Link href={`/dashboard/report/create?scanId=${scan.id}`}>
                             <Button
                               size="sm"
                               className="h-8 gap-1 bg-primary hover:bg-primary/90 text-primary-foreground"
@@ -286,8 +255,8 @@ export default function WorklistPage() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                      No scans match your filters
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                      {scans.length === 0 ? 'No scans found. Upload scans to get started.' : 'No scans match your filters'}
                     </TableCell>
                   </TableRow>
                 )}
@@ -297,28 +266,34 @@ export default function WorklistPage() {
         </CardContent>
       </Card>
 
-      {/* DICOM Viewer Dialog */}
-      <Dialog open={isViewerOpen} onOpenChange={setIsViewerOpen}>
-        <DialogContent className="max-w-7xl h-[90vh]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Eye className="w-5 h-5" />
-              DICOM Viewer - {selectedScan?.patientName}
-            </DialogTitle>
-            <DialogDescription>
-              Scan ID: {selectedScan?.id} | Modality: {selectedScan?.modality} | AI Result: {selectedScan?.aiResult} ({selectedScan?.confidence})
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex-1 overflow-auto">
-            {selectedScan && (
-              <DicomViewer
-                patientName={selectedScan.patientName}
-                scanId={selectedScan.id}
-              />
-            )}
+      {/* DICOM Viewer - Full Page */}
+      {selectedScan && isViewerOpen && (
+        <div className="fixed inset-0 bg-background z-50 flex flex-col">
+          {/* Header */}
+          <div className="p-4 border-b flex items-center justify-between bg-background shadow-sm">
+            <div>
+              <h2 className="text-xl font-bold flex items-center gap-2">
+                <Eye className="w-5 h-5" />
+                DICOM Viewer - {selectedScan.patientName}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Scan ID: {selectedScan.id} • Type: {selectedScan.scanType} • Body Part: {selectedScan.bodyPart} • Status: {selectedScan.status}
+              </p>
+            </div>
+            <Button variant="outline" onClick={() => setIsViewerOpen(false)}>
+              Close Viewer
+            </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+          
+          {/* Full-page DICOM Viewer */}
+          <div className="flex-1 overflow-auto p-4">
+            <DicomViewer
+              patientName={selectedScan.patientName}
+              scanId={selectedScan.id}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Info Card */}
       <Card className="bg-primary/5 border-primary/20">
@@ -330,20 +305,13 @@ export default function WorklistPage() {
         </CardHeader>
         <CardContent className="space-y-2 text-sm text-foreground">
           <p>
-            • <strong>Critical scans</strong> are AI-flagged abnormal findings and appear at the top
-          </p>
-          <p>
             • <strong>View DICOM:</strong> Opens the DICOM viewer in your browser for immediate review
-          </p>
-          <p>
-            • <strong>Download DICOM:</strong> Downloads the file for viewing in external viewers like RadiAnt
           </p>
           <p>
             • <strong>Report:</strong> Click to document your findings and finalize the clinical report
           </p>
           <p>
-            • <strong>AI Confidence:</strong> Percentage trust level of the AI detection - high values indicate
-            more reliable findings
+            • <strong>Priority Scans:</strong> URGENT priority scans require immediate attention
           </p>
         </CardContent>
       </Card>

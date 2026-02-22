@@ -1,0 +1,63 @@
+### Radiology Management API Tests
+### Install "REST Client" extension in VS Code to use this file
+
+@baseUrl = http://localhost:3000
+@token = YOUR_TOKEN_HERE
+
+### 1. Register a new user
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Dr. John Smith",
+  "email": "john.smith@hospital.com",
+  "password": "SecurePass123!",
+  "role": "RADIOLOGIST"
+}
+
+### 2. Login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "john.smith@hospital.com",
+  "password": "SecurePass123!"
+}
+
+### 3. Get all scans
+GET {{baseUrl}}/api/scans
+Authorization: Bearer {{token}}
+
+### 4. Get scan by ID
+GET {{baseUrl}}/api/scans/SCAN_ID_HERE
+Authorization: Bearer {{token}}
+
+### 5. Upload scan (multipart form data - use Postman for this)
+# POST {{baseUrl}}/api/scans/upload
+# Content-Type: multipart/form-data
+# Authorization: Bearer {{token}}
+
+### 6. Submit a report
+POST {{baseUrl}}/api/reports/submit
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "scanId": "SCAN_ID_HERE",
+  "findings": "No acute abnormalities detected",
+  "impression": "Normal chest X-ray",
+  "recommendations": "Follow-up as needed",
+  "radiologistName": "Dr. John Smith"
+}
+
+### 7. Get report by ID
+GET {{baseUrl}}/api/reports/REPORT_ID_HERE
+Authorization: Bearer {{token}}
+
+### 8. Download report
+GET {{baseUrl}}/api/reports/REPORT_ID_HERE/download
+Authorization: Bearer {{token}}
+
+### 9. Delete a scan
+DELETE {{baseUrl}}/api/scans/SCAN_ID_HERE
+Authorization: Bearer {{token}}

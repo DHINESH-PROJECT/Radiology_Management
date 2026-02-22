@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Download, Printer, AlertCircle } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import jsPDF from 'jspdf'
 
 interface Report {
   id: string
@@ -35,40 +36,191 @@ export function ReportViewer({ report, open, onOpenChange }: ReportViewerProps) 
   const [isDownloading, setIsDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState('')
 
+  // Debug: Log report data when component mounts or report changes
+  React.useEffect(() => {
+    if (open && report) {
+      console.log('ReportViewer opened with report:', {
+        id: report.id,
+        hasId: !!report.id,
+        idType: typeof report.id,
+        patientName: report.patientName,
+        patientId: report.patientId
+      })
+    }
+  }, [open, report])
+
   const handleDownloadPDF = async () => {
     setIsDownloading(true)
     setDownloadError('')
     
     try {
-      console.log('Downloading report:', report.id)
+      console.log('=== Starting PDF Generation (Report Viewer) ===')
+      console.log('Report:', report)
+      console.log('jsPDF available?', typeof jsPDF)
       
-      const response = await fetch(`/api/reports/${report.id}/download`, {
-        method: 'GET',
-      })
+      // Create PDF document
+      const doc = new jsPDF()
+      console.log('PDF doc created')
 
-      console.log('Response status:', response.status)
+      // Set up dimensions
+      const pageWidth = doc.internal.pageSize.getWidth()
+      const pageHeight = doc.internal.pageSize.getHeight()
+      const margin = 20
+      const contentWidth = pageWidth - (margin * 2)
+      let yPos = margin
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }))
-        throw new Error(errorData.error || `HTTP ${response.status}`)
+      // Helper to check if we need a new page
+      const checkNewPage = (neededSpace: number = 10) => {
+        if (yPos + neededSpace > pageHeight - margin) {
+          doc.addPage()
+          yPos = margin
+        }
       }
 
-      const blob = await response.blob()
-      console.log('Blob size:', blob.size)
+      // Title
+      doc.setFillColor(59, 130, 246)
+      doc.rect(0, 0, pageWidth, 30, 'F')
+      doc.setTextColor(255, 255, 255)
+      doc.setFontSize(24)
+      doc.setFont('helvetica', 'bold')
+      doc.text('RADIOLOGY REPORT', pageWidth / 2, 20, { align: 'center' })
       
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `Report_${report.patientName.replace(/\s+/g, '_')}_${report.date}.txt`
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      window.URL.revokeObjectURL(url)
+      yPos = 40
+      doc.setTextColor(0, 0, 0)
+
+      // Patient Information
+      doc.setFillColor(249, 250, 251)
+      doc.rect(margin, yPos, contentWidth, 50, 'F')
+      doc.setDrawColor(229, 231, 235)
+      doc.rect(margin, yPos, contentWidth, 50, 'S')
       
-      console.log('Download completed successfully')
+      yPos += 10
+      doc.setFontSize(9)
+      doc.setFont('helvetica', 'bold')
+      doc.setTextColor(107, 114, 128)
+      doc.text('PATIENT NAME:', margin + 5, yPos)
+      doc.text('PATIENT ID:', pageWidth / 2 + 5, yPos)
+      
+      yPos += 5
+      doc.setFont('helvetica', 'normal')
+      doc.setTextColor(0, 0, 0)
+      doc.text(report.patientName, margin + 5, yPos)
+      doc.text(report.patientId, pageWidth / 2 + 5, yPos)
+      
+      yPos += 10
+      doc.setFont('helvetica', 'bold')
+      doc.setTextColor(107, 114, 128)
+      doc.text('SCAN TYPE:', margin + 5, yPos)
+      doc.text('DATE:', pageWidth / 2 + 5, yPos)
+      
+      yPos += 5
+      doc.setFont('helvetica', 'normal')
+      doc.setTextColor(0, 0, 0)
+      doc.text(report.scanType.toUpperCase(), margin + 5, yPos)
+      doc.text(report.date, pageWidth / 2 + 5, yPos)
+      
+      yPos += 10
+      doc.setFont('helvetica', 'bold')
+      doc.setTextColor(107, 114, 128)
+      doc.text('RADIOLOGIST:', margin + 5, yPos)
+      
+      yPos += 5
+      doc.setFont('helvetica', 'normal')
+      doc.setTextColor(0, 0, 0)
+      doc.text(report.radiologist, margin + 5, yPos)
+      
+      yPos += 15
+
+      // Findings
+      checkNewPage(20)
+      doc.setDrawColor(229, 231, 235)
+      doc.line(margin, yPos, pageWidth - margin, yPos)
+      yPos += 8
+      doc.setFontSize(12)
+      doc.setFont('helvetica', 'bold')
+      doc.text('FINDINGS', margin, yPos)
+      yPos += 8
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'normal')
+      
+      const findingsText = report.findings || 'No findings recorded.'
+      const findingsLines = doc.splitTextToSize(findingsText, contentWidth)
+      findingsLines.forEach((line: string) => {
+        checkNewPage()
+        doc.text(line, margin, yPos)
+        yPos += 5
+      })
+      yPos += 8
+
+      // Impression
+      checkNewPage(20)
+      doc.line(margin, yPos, pageWidth - margin, yPos)
+      yPos += 8
+      doc.setFontSize(12)
+      doc.setFont('helvetica', 'bold')
+      doc.text('IMPRESSION', margin, yPos)
+      yPos += 8
+      
+      doc.setFillColor(239, 246, 255)
+      doc.setDrawColor(191, 219, 254)
+      const impressionText = report.impression || 'No impression recorded.'
+      const impressionLines = doc.splitTextToSize(impressionText, contentWidth - 10)
+      const boxHeight = impressionLines.length * 5 + 6
+      doc.rect(margin, yPos - 3, contentWidth, boxHeight, 'FD')
+      
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'normal')
+      impressionLines.forEach((line: string) => {
+        checkNewPage()
+        doc.text(line, margin + 5, yPos)
+        yPos += 5
+      })
+      yPos += 10
+
+      // Recommendations
+      checkNewPage(20)
+      doc.setDrawColor(229, 231, 235)
+      doc.line(margin, yPos, pageWidth - margin, yPos)
+      yPos += 8
+      doc.setFontSize(12)
+      doc.setFont('helvetica', 'bold')
+      doc.text('RECOMMENDATIONS', margin, yPos)
+      yPos += 8
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'normal')
+      
+      const recsText = report.recommendations || 'No recommendations recorded.'
+      const recsLines = doc.splitTextToSize(recsText, contentWidth)
+      recsLines.forEach((line: string) => {
+        checkNewPage()
+        doc.text(line, margin, yPos)
+        yPos += 5
+      })
+
+      // Footer
+      doc.setDrawColor(229, 231, 235)
+      doc.line(margin, pageHeight - 20, pageWidth - margin, pageHeight - 20)
+      doc.setFontSize(8)
+      doc.setTextColor(107, 114, 128)
+      const footerText = `Report generated on ${new Date().toLocaleString()}`
+      doc.text(footerText, pageWidth / 2, pageHeight - 12, { align: 'center' })
+
+      // Save the PDF
+      const filename = `Report_${report.patientName.replace(/\s+/g, '_')}_${report.patientId}.pdf`
+      console.log('Saving PDF as:', filename)
+      doc.save(filename)
+      
+      console.log('=== PDF generated and downloaded successfully ===')
     } catch (error) {
-      console.error('Download error:', error)
-      setDownloadError(error instanceof Error ? error.message : 'Failed to download report')
+      console.error('=== PDF Generation Error ===')
+      console.error('Error type:', error?.constructor?.name)
+      console.error('Error message:', error instanceof Error ? error.message : String(error))
+      console.error('Full error:', error)
+      console.error('Stack:', error instanceof Error ? error.stack : 'No stack trace')
+      
+      const errorMsg = error instanceof Error ? error.message : 'Failed to generate PDF'
+      setDownloadError(errorMsg)
+      alert(`Download failed: ${errorMsg}`)
     } finally {
       setIsDownloading(false)
     }

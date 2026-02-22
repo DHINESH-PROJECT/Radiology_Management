@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useCallback, ReactNode } from 'react'
 
-export type UserRole = 'radiologist' | 'admin'
+export type UserRole = 'ADMIN' | 'RADIOLOGIST' | 'TECH' | 'CLINICIAN'
 
 export interface User {
   id: string
@@ -28,26 +28,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     setIsLoading(true)
     try {
-      // TODO: Replace with actual API call
-      // const response = await fetch('/api/auth/login', {
-      //   method: 'POST',
-      //   headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify({ email, password }),
-      // })
-      // const data = await response.json()
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      })
       
-      // Mock user data for demonstration
-      const mockUser: User = {
-        id: '1',
-        email,
-        fullName: email.split('@')[0],
-        role: 'radiologist',
+      const data = await response.json()
+      
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Login failed')
       }
       
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 500))
-      setUser(mockUser)
-      localStorage.setItem('user', JSON.stringify(mockUser))
+      const user: User = {
+        id: data.user.id,
+        email: data.user.email,
+        fullName: data.user.fullName,
+        role: data.user.role,
+      }
+      
+      setUser(user)
+      localStorage.setItem('user', JSON.stringify(user))
+      localStorage.setItem('authToken', data.token)
     } catch (error) {
       console.error('Login error:', error)
       throw error
@@ -59,26 +61,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(async (fullName: string, email: string, password: string, role: UserRole) => {
     setIsLoading(true)
     try {
-      // TODO: Replace with actual API call
-      // const response = await fetch('/api/auth/register', {
-      //   method: 'POST',
-      //   headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify({ fullName, email, password, role }),
-      // })
-      // const data = await response.json()
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName, email, password, role }),
+      })
       
-      // Mock user data for demonstration
-      const mockUser: User = {
-        id: Date.now().toString(),
-        email,
-        fullName,
-        role,
+      const data = await response.json()
+      
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Registration failed')
       }
       
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 500))
-      setUser(mockUser)
-      localStorage.setItem('user', JSON.stringify(mockUser))
+      const user: User = {
+        id: data.user.id,
+        email: data.user.email,
+        fullName: data.user.fullName,
+        role: data.user.role,
+      }
+      
+      setUser(user)
+      localStorage.setItem('user', JSON.stringify(user))
+      localStorage.setItem('authToken', data.token)
     } catch (error) {
       console.error('Registration error:', error)
       throw error
@@ -90,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     setUser(null)
     localStorage.removeItem('user')
+    localStorage.removeItem('authToken')
   }, [])
 
   return (

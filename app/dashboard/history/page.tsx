@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,112 +15,113 @@ import {
 } from '@/components/ui/select'
 import { Download, Search, FileText, Eye, Filter } from 'lucide-react'
 
-// Mock data - Reports completed
-const mockReports = [
-  {
-    id: 'REPORT001',
-    scanId: 'SCAN001',
-    patientName: 'John Anderson',
-    patientId: 'P12345',
-    modality: 'CT Scan',
-    findings: 'Bilateral lung infiltrates consistent with pneumonia',
-    status: 'Finalized',
-    completedDate: '2024-01-24',
-    radiologist: 'Dr. Sarah Smith',
-  },
-  {
-    id: 'REPORT002',
-    scanId: 'SCAN002',
-    patientName: 'Emma Davis',
-    patientId: 'P12346',
-    modality: 'MRI Brain',
-    findings: 'No acute intracranial abnormality',
-    status: 'Finalized',
-    completedDate: '2024-01-24',
-    radiologist: 'Dr. Michael Chen',
-  },
-  {
-    id: 'REPORT003',
-    scanId: 'SCAN003',
-    patientName: 'Robert Wilson',
-    patientId: 'P12347',
-    modality: 'X-ray Chest',
-    findings: 'Normal chest radiograph',
-    status: 'Finalized',
-    completedDate: '2024-01-23',
-    radiologist: 'Dr. Sarah Smith',
-  },
-  {
-    id: 'REPORT004',
-    scanId: 'SCAN004',
-    patientName: 'Jessica Martinez',
-    patientId: 'P12348',
-    modality: 'CT Abdomen',
-    findings: 'Small left renal cyst, otherwise unremarkable',
-    status: 'Finalized',
-    completedDate: '2024-01-23',
-    radiologist: 'Dr. Lisa Johnson',
-  },
-  {
-    id: 'REPORT005',
-    scanId: 'SCAN005',
-    patientName: 'James Taylor',
-    patientId: 'P12349',
-    modality: 'MRI Spine',
-    findings: 'Degenerative disc disease L4-L5 with mild stenosis',
-    status: 'Finalized',
-    completedDate: '2024-01-22',
-    radiologist: 'Dr. Michael Chen',
-  },
-  {
-    id: 'REPORT006',
-    scanId: 'SCAN006',
-    patientName: 'Patricia Brown',
-    patientId: 'P12350',
-    modality: 'X-ray Hand',
-    findings: 'Displaced fracture of 2nd metacarpal',
-    status: 'Finalized',
-    completedDate: '2024-01-22',
-    radiologist: 'Dr. Sarah Smith',
-  },
-]
+interface Report {
+  id: string
+  scanId: string
+  findings: string
+  impression: string
+  recommendations: string
+  radiologistName: string
+  createdAt: string
+  scan: {
+    patientName: string
+    patientId: string
+    scanType: string
+  }
+}
 
 export default function ReportsHistoryPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [filterModality, setFilterModality] = useState('all')
   const [filterDate, setFilterDate] = useState('all')
+  const [reports, setReports] = useState<Report[]>([])
+  const [loading, setLoading] = useState(true)
 
-  const filteredReports = mockReports.filter(report => {
+  useEffect(() => {
+    fetchReports()
+    
+    // Auto-refresh when window gains focus
+    const handleFocus = () => {
+      fetchReports()
+    }
+    
+    window.addEventListener('focus', handleFocus)
+    
+    // Auto-refresh every 30 seconds
+    const interval = setInterval(() => {
+      fetchReports()
+    }, 30000)
+    
+    return () => {
+      window.removeEventListener('focus', handleFocus)
+      clearInterval(interval)
+    }
+  }, [])
+
+  const fetchReports = async () => {
+    try {
+      const response = await fetch('/api/scans')
+      if (response.ok) {
+        const data = await response.json()
+        const scans = data.scans || []
+        const reportsData = scans
+          .filter((scan: any) => scan.report)
+          .map((scan: any) => ({
+            ...scan.report,
+            scan: {
+              patientName: scan.patientName,
+              patientId: scan.patientId,
+              scanType: scan.scanType
+            }
+          }))
+        setReports(reportsData)
+      }
+    } catch (error) {
+      console.error('Error fetching reports:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const filteredReports = reports.filter(report => {
     const matchesSearch =
-      report.patientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      report.patientId.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      report.scan.patientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      report.scan.patientId.toLowerCase().includes(searchTerm.toLowerCase()) ||
       report.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      report.radiologist.toLowerCase().includes(searchTerm.toLowerCase())
+      report.radiologistName.toLowerCase().includes(searchTerm.toLowerCase())
 
-    const matchesModality = filterModality === 'all' || report.modality === filterModality
+    const matchesModality = filterModality === 'all' || report.scan.scanType === filterModality
 
     let matchesDate = true
     if (filterDate === 'today') {
-      matchesDate = report.completedDate === '2024-01-24'
+      const today = new Date().toDateString()
+      const reportDate = new Date(report.createdAt).toDateString()
+      matchesDate = today === reportDate
     } else if (filterDate === 'week') {
-      // Simple date filtering for demo
-      matchesDate = true
+      const weekAgo = new Date()
+      weekAgo.setDate(weekAgo.getDate() - 7)
+      matchesDate = new Date(report.createdAt) >= weekAgo
     }
 
     return matchesSearch && matchesModality && matchesDate
   })
 
   const getModalityOptions = () => {
-    const modalities = new Set(mockReports.map(r => r.modality))
+    const modalities = new Set(reports.map(r => r.scan.scanType))
     return Array.from(modalities)
   }
 
   return (
     <div className="space-y-6 p-4 md:p-6 lg:p-8">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Reports History</h1>
-        <p className="text-muted-foreground mt-1">View completed radiology reports</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Reports History</h1>
+          <p className="text-muted-foreground mt-1">View all completed radiology reports</p>
+        </div>
+        <Button onClick={fetchReports} variant="outline" disabled={loading}>
+          {loading ? 'Refreshing...' : 'Refresh'}
+        </Button>
       </div>
 
       {/* Statistics Cards */}
@@ -130,7 +131,7 @@ export default function ReportsHistoryPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Reports</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-foreground">{mockReports.length}</p>
+            <p className="text-2xl font-bold text-foreground">{loading ? '-' : reports.length}</p>
             <p className="text-xs text-muted-foreground">Completed reports</p>
           </CardContent>
         </Card>
@@ -140,18 +141,31 @@ export default function ReportsHistoryPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">This Month</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-foreground">127</p>
-            <p className="text-xs text-muted-foreground">Scans processed</p>
+            <p className="text-2xl font-bold text-foreground">
+              {loading ? '-' : reports.filter(r => {
+                const reportDate = new Date(r.createdAt)
+                const now = new Date()
+                return reportDate.getMonth() === now.getMonth() && reportDate.getFullYear() === now.getFullYear()
+              }).length}
+            </p>
+            <p className="text-xs text-muted-foreground">Reports this month</p>
           </CardContent>
         </Card>
 
         <Card className="border-border">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Average Turnaround</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">This Week</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-foreground">2.4 hrs</p>
-            <p className="text-xs text-muted-foreground">Per scan</p>
+            <p className="text-2xl font-bold text-foreground">
+              {loading ? '-' : reports.filter(r => {
+                const reportDate = new Date(r.createdAt)
+                const weekAgo = new Date()
+                weekAgo.setDate(weekAgo.getDate() - 7)
+                return reportDate >= weekAgo
+              }).length}
+            </p>
+            <p className="text-xs text-muted-foreground">Reports this week</p>
           </CardContent>
         </Card>
       </div>
@@ -209,7 +223,7 @@ export default function ReportsHistoryPage() {
           </div>
 
           <div className="text-sm text-muted-foreground">
-            Showing {filteredReports.length} of {mockReports.length} reports
+            {loading ? 'Loading...' : `Showing ${filteredReports.length} of ${reports.length} reports`}
           </div>
         </CardContent>
       </Card>
@@ -243,13 +257,13 @@ export default function ReportsHistoryPage() {
                       <TableCell className="font-medium text-foreground">{report.id}</TableCell>
                       <TableCell>
                         <div>
-                          <p className="text-foreground font-medium">{report.patientName}</p>
-                          <p className="text-xs text-muted-foreground">{report.patientId}</p>
+                          <p className="text-foreground font-medium">{report.scan.patientName}</p>
+                          <p className="text-xs text-muted-foreground">{report.scan.patientId}</p>
                         </div>
                       </TableCell>
-                      <TableCell className="text-foreground">{report.modality}</TableCell>
-                      <TableCell className="text-foreground">{report.radiologist}</TableCell>
-                      <TableCell className="text-foreground">{report.completedDate}</TableCell>
+                      <TableCell className="text-foreground">{report.scan.scanType}</TableCell>
+                      <TableCell className="text-foreground">{report.radiologistName}</TableCell>
+                      <TableCell className="text-foreground">{new Date(report.createdAt).toLocaleDateString()}</TableCell>
                       <TableCell>
                         <div className="flex gap-2">
                           <Button
@@ -296,13 +310,13 @@ export default function ReportsHistoryPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <p className="text-xs text-muted-foreground font-medium">PATIENT INFO</p>
-                  <p className="text-sm text-foreground font-medium">{filteredReports[0].patientName}</p>
-                  <p className="text-xs text-muted-foreground">ID: {filteredReports[0].patientId}</p>
+                  <p className="text-sm text-foreground font-medium">{filteredReports[0].scan.patientName}</p>
+                  <p className="text-xs text-muted-foreground">ID: {filteredReports[0].scan.patientId}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground font-medium">EXAMINATION</p>
-                  <p className="text-sm text-foreground font-medium">{filteredReports[0].modality}</p>
-                  <p className="text-xs text-muted-foreground">Date: {filteredReports[0].completedDate}</p>
+                  <p className="text-sm text-foreground font-medium">{filteredReports[0].scan.scanType}</p>
+                  <p className="text-xs text-muted-foreground">Date: {new Date(filteredReports[0].createdAt).toLocaleDateString()}</p>
                 </div>
               </div>
 
@@ -315,7 +329,7 @@ export default function ReportsHistoryPage() {
 
               <div className="bg-muted rounded-lg p-3">
                 <p className="text-xs text-muted-foreground font-medium mb-2">RADIOLOGIST</p>
-                <p className="text-sm text-foreground">{filteredReports[0].radiologist}</p>
+                <p className="text-sm text-foreground">{filteredReports[0].radiologistName}</p>
               </div>
 
               <Button variant="outline" className="w-full border-border text-foreground hover:bg-muted gap-2 bg-transparent">

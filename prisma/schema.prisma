@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  RADIOLOGIST
+  TECH
+  CLINICIAN
+}
+
+enum ScanType {
+  XRAY
+  MRI
+  CT
+}
+
+enum ScanStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  REPORTED
+}
+
+enum ScanPriority {
+  ROUTINE
+  NORMAL
+  URGENT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  fullName     String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(TECH)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  scans        Scan[]
+}
+
+model Scan {
+  id          String       @id @default(cuid())
+  patientName String
+  patientId   String
+  scanType    ScanType
+  bodyPart    String
+  status      ScanStatus  @default(PENDING)
+  priority    ScanPriority @default(NORMAL)
+  studyDate   DateTime    @default(now())
+  uploadedAt  DateTime    @default(now())
+  uploadedById String?
+
+  uploadedBy  User?        @relation(fields: [uploadedById], references: [id])
+  files       ScanFile[]
+  report      Report?
+}
+
+model ScanFile {
+  id        String   @id @default(cuid())
+  scanId    String
+  fileName  String
+  filePath  String
+  fileSize  Int
+  mimeType  String
+  createdAt DateTime @default(now())
+
+  scan      Scan     @relation(fields: [scanId], references: [id])
+}
+
+model Report {
+  id              String   @id @default(cuid())
+  scanId          String   @unique
+  findings        String
+  impression      String
+  recommendations String
+  radiologistName String
+  isAiGenerated   Boolean  @default(false)
+  aiConfidence    Float?
+  aiModel         String?
+  comparedScanId  String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  scan            Scan     @relation(fields: [scanId], references: [id])
+}
+
+model AiAnalysis {
+  id                String   @id @default(cuid())
+  scanId            String
+  previousScanId    String?
+  findings          String   // AI-detected findings
+  abnormalities     String   // JSON array of detected abnormalities
+  comparison        String?  // Comparison with previous scan
+  severity          String   // LOW, MEDIUM, HIGH, CRITICAL
+  confidence        Float    // 0-1 confidence score
+  modelVersion      String   // AI model version used
+  processingTime    Int      // Processing time in ms
+  requiresReview    Boolean  @default(true)
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([scanId])
+  @@index([previousScanId])
+}

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,6 +20,7 @@ interface Scan {
   time: string
   status: 'completed' | 'pending' | 'processing'
   priority: 'normal' | 'urgent' | 'routine'
+  reportId?: string
   findings?: string
   impression?: string
   recommendations?: string
@@ -35,49 +36,55 @@ export default function ScansPage() {
   const [isViewerOpen, setIsViewerOpen] = useState(false)
   const [viewMode, setViewMode] = useState<'dicom' | 'report'>('report')
 
-  const [scans] = useState<Scan[]>([
-    {
-      id: '1',
-      patientName: 'John Doe',
-      patientId: 'P12345',
-      scanType: 'xray',
-      bodyPart: 'Chest',
-      date: '2026-02-08',
-      time: '10:30 AM',
-      status: 'completed',
-      priority: 'normal',
-      findings: 'No acute cardiopulmonary abnormality. The heart size is within normal limits.',
-      impression: 'Normal chest X-ray.',
-      recommendations: 'No acute findings. Follow-up as needed.',
-      radiologist: 'Dr. Smith',
-    },
-    {
-      id: '2',
-      patientName: 'Jane Smith',
-      patientId: 'P12346',
-      scanType: 'mri',
-      bodyPart: 'Brain',
-      date: '2026-02-07',
-      time: '02:15 PM',
-      status: 'processing',
-      priority: 'urgent',
-      findings: 'MRI scan in progress.',
-      impression: 'Preliminary analysis pending.',
-      recommendations: 'Complete analysis required.',
-      radiologist: 'Dr. Johnson',
-    },
-    {
-      id: '3',
-      patientName: 'Bob Johnson',
-      patientId: 'P12347',
-      scanType: 'ct',
-      bodyPart: 'Abdomen',
-      date: '2026-02-06',
-      time: '09:00 AM',
-      status: 'pending',
-      priority: 'routine',
-    },
-  ])
+  const [scans, setScans] = useState<Scan[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    fetchScans()
+    
+    // Auto-refresh when window gains focus
+    const handleFocus = () => {
+      fetchScans()
+    }
+    
+    window.addEventListener('focus', handleFocus)
+    
+    // Auto-refresh every 30 seconds
+    const interval = setInterval(() => {
+      fetchScans()
+    }, 30000)
+    
+    return () => {
+      window.removeEventListener('focus', handleFocus)
+      clearInterval(interval)
+    }
+  }, [])
+
+  const fetchScans = async () => {
+    try {
+      const response = await fetch('/api/scans')
+      if (response.ok) {
+        const data = await response.json()
+        const scansArray = data.scans || []
+        setScans(scansArray.map((scan: any) => ({
+          ...scan,
+          date: new Date(scan.studyDate).toLocaleDateString(),
+          time: new Date(scan.studyDate).toLocaleTimeString(),
+          status: scan.status.toLowerCase(),
+          priority: scan.priority.toLowerCase(),
+          reportId: scan.report?.id,
+          findings: scan.report?.findings,
+          impression: scan.report?.impression,
+          recommendations: scan.report?.recommendations,
+          radiologist: scan.report?.radiologistName
+        })))
+      }
+    } catch (error) {
+      console.error('Error fetching scans:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const filteredScans = scans.filter(scan => {
     const matchesSearch =
@@ -89,6 +96,12 @@ export default function ScansPage() {
   })
 
   const handleViewScan = (scan: Scan, mode: 'dicom' | 'report' = 'report') => {
+    console.log('=== handleViewScan (scans page) ===')
+    console.log('Mode:', mode)
+    console.log('Scan:', scan)
+    console.log('Report ID:', scan.reportId)
+    console.log('Has findings:', !!scan.findings)
+    
     setSelectedScan(scan)
     setViewMode(mode)
     setIsViewerOpen(true)
@@ -97,9 +110,14 @@ export default function ScansPage() {
   return (
     <div className="space-y-6 p-4 md:p-6 lg:p-8 max-w-7xl">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">All Scans</h1>
-        <p className="text-muted-foreground mt-1">Browse and manage radiology scans</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">All Scans</h1>
+          <p className="text-muted-foreground mt-1">Browse and manage radiology scans</p>
+        </div>
+        <Button onClick={fetchScans} variant="outline" disabled={loading}>
+          {loading ? 'Refreshing...' : 'Refresh'}
+        </Button>
       </div>
 
       {/* Filters */}
@@ -245,32 +263,46 @@ export default function ScansPage() {
       </Card>
 
       {/* Viewers */}
-      {selectedScan && viewMode === 'report' && (
+      {selectedScan && viewMode === 'report' && selectedScan.findings && selectedScan.reportId && (
         <ReportViewer
-          report={selectedScan}
+          report={{
+            id: selectedScan.reportId, // Use the actual report ID
+            patientName: selectedScan.patientName,
+            patientId: selectedScan.patientId,
+            scanType: selectedScan.scanType,
+            date: selectedScan.date,
+            findings: selectedScan.findings || '',
+            impression: selectedScan.impression || '',
+            recommendations: selectedScan.recommendations || '',
+            radiologist: selectedScan.radiologist || 'Unassigned',
+          }}
           open={isViewerOpen}
           onOpenChange={setIsViewerOpen}
         />
       )}
 
-      {selectedScan && viewMode === 'dicom' && (
-        <div className={`fixed inset-0 bg-black/50 z-50 ${isViewerOpen ? 'flex' : 'hidden'} items-center justify-center p-4`}>
-          <div className="bg-background rounded-lg w-full max-w-6xl max-h-[90vh] overflow-hidden">
-            <div className="p-4 border-b flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-bold">{selectedScan.patientName} - DICOM Viewer</h2>
-                <p className="text-sm text-muted-foreground">{selectedScan.scanType.toUpperCase()} - {selectedScan.bodyPart}</p>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setIsViewerOpen(false)}>
-                Close
-              </Button>
+      {/* DICOM Viewer - Full Page */}
+      {selectedScan && viewMode === 'dicom' && isViewerOpen && (
+        <div className="fixed inset-0 bg-background z-50 flex flex-col">
+          {/* Header */}
+          <div className="p-4 border-b flex items-center justify-between bg-background shadow-sm">
+            <div>
+              <h2 className="text-xl font-bold">{selectedScan.patientName} - DICOM Viewer</h2>
+              <p className="text-sm text-muted-foreground">
+                {selectedScan.scanType.toUpperCase()} • {selectedScan.bodyPart} • {selectedScan.date}
+              </p>
             </div>
-            <div className="p-4">
-              <DicomViewer
-                patientName={selectedScan.patientName}
-                scanId={selectedScan.id}
-              />
-            </div>
+            <Button variant="outline" onClick={() => setIsViewerOpen(false)}>
+              Close Viewer
+            </Button>
+          </div>
+          
+          {/* Full-page DICOM Viewer */}
+          <div className="flex-1 overflow-auto p-4">
+            <DicomViewer
+              patientName={selectedScan.patientName}
+              scanId={selectedScan.id}
+            />
           </div>
         </div>
       )}

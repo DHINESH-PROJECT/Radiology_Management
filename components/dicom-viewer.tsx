@@ -65,6 +65,95 @@ export function DicomViewer({ imageId, file, patientName, scanId }: DicomViewerP
         const initialized = await initializeCornerstone()
         if (!initialized || !isMounted) return
 
+        // If scanId is provided but no file, fetch the DICOM file from backend
+        if (scanId && !file && !imageId) {
+          try {
+            // Fetch scan data to get file information
+            const scanResponse = await fetch(`/api/scans/${scanId}`)
+            
+            if (!scanResponse.ok) {
+              const errorData = await scanResponse.json().catch(() => ({}))
+              throw new Error(errorData.message || `Failed to fetch scan data (${scanResponse.status})`)
+            }
+
+            const scanData = await scanResponse.json()
+            if (!scanData.success || !scanData.scan) {
+              throw new Error('Scan not found or invalid response')
+            }
+
+            console.log('Scan data loaded:', scanData.scan)
+
+            // Get the first DICOM file from the scan
+            const files = scanData.scan.files || []
+            if (files.length === 0) {
+              setError('No DICOM files found for this scan. Please upload DICOM files first.')
+              setIsLoading(false)
+              return
+            }
+
+            console.log('DICOM files found:', files.length)
+
+            // Fetch the first DICOM file
+            const firstFile = files[0]
+            const fileUrl = `/${firstFile.filePath}`
+            
+            console.log('Fetching DICOM file from:', fileUrl)
+            
+            const fileResponse = await fetch(fileUrl)
+            if (!fileResponse.ok) {
+              throw new Error(`Failed to load DICOM file from server (${fileResponse.status}). File path: ${fileUrl}`)
+            }
+
+            const blob = await fileResponse.blob()
+            console.log('DICOM file loaded, size:', blob.size, 'bytes')
+            
+            const blobUrl = URL.createObjectURL(blob)
+            const finalImageId = `wadouri:${blobUrl}`
+
+            // Enable the element for Cornerstone
+            cornerstone.enable(element)
+
+            // Load and display the image
+            const image = await cornerstone.loadImage(finalImageId)
+            
+            if (!isMounted) return
+            
+            cornerstone.displayImage(element, image)
+
+            // Get and store viewport
+            const currentViewport = cornerstone.getViewport(element)
+            setViewport(currentViewport)
+
+            // Extract metadata
+            const metadata = {
+              patientName: patientName || 'Unknown',
+              scanId: scanId || 'N/A',
+              rows: image.rows || 'N/A',
+              columns: image.columns || 'N/A',
+              sliceThickness: 'N/A',
+              studyDate: new Date().toISOString().split('T')[0],
+            }
+
+            if (image.data && typeof image.data.string === 'function') {
+              try {
+                metadata.sliceThickness = image.data.string('x00180050') || 'N/A'
+                metadata.studyDate = image.data.string('x00080020') || metadata.studyDate
+              } catch (e) {
+                // Metadata extraction failed, use defaults
+              }
+            }
+
+            setImageMetadata(metadata)
+            setIsLoading(false)
+            return
+          } catch (err: any) {
+            console.error('Error loading scan file:', err)
+            setError(err.message || 'Failed to load DICOM file from scan.')
+            setIsLoading(false)
+            return
+          }
+        }
+
         // Check if we have a file to load
         if (!file && !imageId) {
           setError('No DICOM file provided. Please upload a DICOM file to view.')
@@ -253,8 +342,8 @@ export function DicomViewer({ imageId, file, patientName, scanId }: DicomViewerP
         </Button>
       </div>
 
-      {/* Viewer Canvas */}
-      <Card className="flex-1 relative bg-black min-h-100 md:min-h-125">
+      {/* Viewer Canvas - Full Size */}
+      <Card className="flex-1 relative bg-black min-h-150 md:min-h-175 lg:min-h-200">
         {isLoading && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/50 z-10">
             <div className="text-white text-center">
@@ -280,7 +369,7 @@ export function DicomViewer({ imageId, file, patientName, scanId }: DicomViewerP
 
         <div
           ref={elementRef}
-          className="w-full h-full min-h-100 md:min-h-125"
+          className="w-full h-full min-h-150 md:min-h-175 lg:min-h-200"
           style={{
             width: '100%',
             height: '100%',

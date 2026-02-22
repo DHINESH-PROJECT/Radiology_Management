@@ -55,7 +55,7 @@ import { Textarea } from '@/components/ui/textarea'
   placeholder="Enter findings..."
   value={findings}
   onChange={(e) => setFindings(e.target.value)}
-  className="border-border min-h-[120px]"
+  className="border-border min-h-30"
 />
 ```
 

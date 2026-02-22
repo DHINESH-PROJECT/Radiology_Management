@@ -16,6 +16,7 @@ import {
   LogOut,
   Menu,
   X,
+  GitCompare,
 } from 'lucide-react'
 
 export default function DashboardLayout({
@@ -55,6 +56,11 @@ export default function DashboardLayout({
       label: 'Worklist',
       href: '/dashboard/worklist',
       icon: List,
+    },
+    {
+      label: 'AI Comparison',
+      href: '/dashboard/ai-comparison',
+      icon: GitCompare,
     },
     {
       label: 'Report',
@@ -118,8 +124,8 @@ export default function DashboardLayout({
                 logout()
                 router.push('/login')
               }}
-              variant="outline"
-              className="w-full justify-start gap-2 border-sidebar-border text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              variant="ghost"
+              className="w-full justify-start gap-2 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
               <LogOut className="w-5 h-5" />
               Logout

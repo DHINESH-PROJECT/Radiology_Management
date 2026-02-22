@@ -26,7 +26,7 @@ export default function RegisterPage() {
     fullName: '',
     email: '',
     password: '',
-    role: 'radiologist' as UserRole,
+    role: 'RADIOLOGIST' as UserRole,
   })
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -50,8 +50,8 @@ export default function RegisterPage() {
       return
     }
 
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters')
+    if (formData.password.length < 8) {
+      setError('Password must be at least 8 characters')
       return
     }
 
@@ -65,7 +65,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background to-muted flex items-center justify-center p-4">
+    <div className="min-h-screen bg-linear-to-b from-background to-muted flex items-center justify-center p-4">
       <div className="w-full max-w-md space-y-6">
         {/* Header */}
         <div className="text-center space-y-2">
@@ -142,7 +142,7 @@ export default function RegisterPage() {
                   id="password"
                   name="password"
                   type="password"
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   value={formData.password}
                   onChange={handleInputChange}
                   disabled={isLoading}
@@ -159,8 +159,10 @@ export default function RegisterPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="radiologist">Radiologist</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
+                    <SelectItem value="RADIOLOGIST">Radiologist</SelectItem>
+                    <SelectItem value="ADMIN">Admin</SelectItem>
+                    <SelectItem value="TECH">Technician</SelectItem>
+                    <SelectItem value="CLINICIAN">Clinician</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

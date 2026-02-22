@@ -3,6 +3,7 @@
 import React from "react"
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,14 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Upload, AlertCircle, CheckCircle2, Loader2, FileX, Eye } from 'lucide-react'
+import { Upload, AlertCircle, CheckCircle2, Loader2, FileX, Eye, ArrowLeft } from 'lucide-react'
 import { DicomViewer } from '@/components/dicom-viewer'
 
 interface UploadedFile {
@@ -34,20 +28,29 @@ interface UploadedFile {
 }
 
 export default function UploadScanPage() {
+  const router = useRouter()
   const [patientId, setPatientId] = useState('')
   const [patientName, setPatientName] = useState('')
   const [scanType, setScanType] = useState('xray')
+  const [bodyPart, setBodyPart] = useState('')
+  const [priority, setPriority] = useState('NORMAL')
   const [files, setFiles] = useState<UploadedFile[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [dragActive, setDragActive] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [uploadedScanId, setUploadedScanId] = useState<string | null>(null)
   const [selectedFile, setSelectedFile] = useState<UploadedFile | null>(null)
   const [isViewerOpen, setIsViewerOpen] = useState(false)
 
   const handleViewFile = (file: UploadedFile) => {
     setSelectedFile(file)
     setIsViewerOpen(true)
+  }
+
+  const handleCloseViewer = () => {
+    setIsViewerOpen(false)
+    setSelectedFile(null)
   }
 
   const validateFile = (file: File): boolean => {
@@ -130,8 +133,8 @@ export default function UploadScanPage() {
     setError('')
     setSuccess('')
 
-    if (!patientId || !patientName) {
-      setError('Please fill in patient information')
+    if (!patientId || !patientName || !bodyPart) {
+      setError('Please fill in all required fields')
       return
     }
 
@@ -148,31 +151,87 @@ export default function UploadScanPage() {
     setIsUploading(true)
 
     try {
-      // TODO: Replace with actual API call
-      // const response = await fetch('/api/scans/upload', {
-      //   method: 'POST',
-      //   headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify({
-      //     patientId,
-      //     patientName,
-      //     scanType,
-      //     files: files.map(f => f.name),
-      //   }),
-      // })
+      const token = localStorage.getItem('authToken')
+      if (!token) {
+        setError('You must be logged in to upload scans')
+        return
+      }
 
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000))
+      const formData = new FormData()
+      formData.append('patientId', patientId)
+      formData.append('patientName', patientName)
+      formData.append('scanType', scanType.toUpperCase())
+      formData.append('bodyPart', bodyPart)
+      formData.append('priority', priority)
 
-      setSuccess(`Uploaded ${files.length} scan(s) for ${patientName}. AI analysis will begin shortly.`)
+      // Append all actual file objects
+      files.forEach(fileObj => {
+        if (fileObj.file) {
+          formData.append('files', fileObj.file)
+        }
+      })
+
+      const response = await fetch('/api/scans/upload', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        body: formData,
+      })
+
+      const data = await response.json()
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Upload failed')
+      }
+
+      setSuccess(`Uploaded ${data.fileCount} file(s) for ${patientName}. Scan is now ${data.status}.`)
+      setUploadedScanId(data.scanId)
+      
+      // Dispatch custom event to notify dashboard of new scan
+      window.dispatchEvent(new CustomEvent('scanUploaded', { 
+        detail: { scanId: data.scanId, fileCount: data.fileCount } 
+      }))
+      
+      // Reset form
       setPatientId('')
       setPatientName('')
       setScanType('xray')
+      setBodyPart('')
+      setPriority('NORMAL')
       setFiles([])
     } catch (err) {
-      setError('Upload failed. Please try again.')
+      setError(err instanceof Error ? err.message : 'Upload failed. Please try again.')
     } finally {
       setIsUploading(false)
     }
+  }
+
+  if (isViewerOpen && selectedFile?.file) {
+    return (
+      <div className="min-h-screen w-full p-4 md:p-6 lg:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold text-foreground">
+              DICOM Viewer
+            </h1>
+            <p className="text-muted-foreground mt-1">
+              {selectedFile.name} • {patientName || 'Unknown'} • {scanType.toUpperCase()}
+            </p>
+          </div>
+          <Button variant="outline" onClick={handleCloseViewer} className="gap-2">
+            <ArrowLeft className="w-4 h-4" />
+            Back to Upload
+          </Button>
+        </div>
+
+        <DicomViewer
+          file={selectedFile.file}
+          patientName={patientName || 'Unknown'}
+          scanId={selectedFile.id}
+        />
+      </div>
+    )
   }
 
   return (
@@ -201,7 +260,48 @@ export default function UploadScanPage() {
             {success && (
               <Alert className="bg-green-50 border-green-200">
                 <CheckCircle2 className="h-4 w-4 text-success" />
-                <AlertDescription className="text-success">{success}</AlertDescription>
+                <div className="flex flex-col gap-3">
+                  <AlertDescription className="text-success">{success}</AlertDescription>
+                  {uploadedScanId && (
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => router.push('/dashboard')}
+                        variant="default"
+                      >
+                        Back to Dashboard
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => router.push('/dashboard/scans')}
+                        variant="outline"
+                      >
+                        View All Scans
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => router.push('/dashboard/worklist')}
+                        variant="outline"
+                      >
+                        View Worklist
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          setSuccess('')
+                          setUploadedScanId(null)
+                        }}
+                        variant="ghost"
+                      >
+                        Upload Another
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </Alert>
             )}
 
@@ -251,6 +351,37 @@ export default function UploadScanPage() {
                     <SelectItem value="ct">CT Scan</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label htmlFor="bodyPart" className="text-sm font-medium text-foreground">
+                    Body Part <span className="text-destructive">*</span>
+                  </label>
+                  <Input
+                    id="bodyPart"
+                    placeholder="e.g., Chest, Head, Abdomen"
+                    value={bodyPart}
+                    onChange={e => setBodyPart(e.target.value)}
+                    className="border-border"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="priority" className="text-sm font-medium text-foreground">
+                    Priority
+                  </label>
+                  <Select value={priority} onValueChange={setPriority}>
+                    <SelectTrigger className="border-border">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ROUTINE">Routine</SelectItem>
+                      <SelectItem value="NORMAL">Normal</SelectItem>
+                      <SelectItem value="URGENT">Urgent</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
 
@@ -334,7 +465,7 @@ export default function UploadScanPage() {
                             onClick={() => handleViewFile(file)}
                           >
                             <Eye className="w-3 h-3" />
-                            Preview
+                            View
                           </Button>
                         )}
                       </div>
@@ -372,34 +503,11 @@ export default function UploadScanPage() {
           <p>• Multiple files can be uploaded at once</p>
           <p>• Patient ID and name are required for tracking</p>
           <p>• AI analysis begins automatically after upload</p>
-          <p>• Preview uploaded files before submission using the Preview button</p>
+          <p>• View uploaded files before submission using the View button</p>
           <p>• Track progress in the Worklist section</p>
         </CardContent>
       </Card>
 
-      {/* DICOM Viewer Dialog */}
-      <Dialog open={isViewerOpen} onOpenChange={setIsViewerOpen}>
-        <DialogContent className="max-w-7xl h-[90vh]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Eye className="w-5 h-5" />
-              DICOM Preview - {selectedFile?.name}
-            </DialogTitle>
-            <DialogDescription>
-              Patient: {patientName || 'Unknown'} | Type: {scanType.toUpperCase()}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex-1 overflow-auto">
-            {selectedFile?.file && (
-              <DicomViewer
-                file={selectedFile.file}
-                patientName={patientName || 'Unknown'}
-                scanId={selectedFile.id}
-              />
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
